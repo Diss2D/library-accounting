@@ -67,6 +67,7 @@
 - Python, FastAPI, Pydantic, Uvicorn
 - PostgreSQL, SQLAlchemy, Alembic, psycopg
 - Argon2id, JWT
+- openpyxl, ReportLab
 - Git
 
 ## Запуск приложения
@@ -78,7 +79,7 @@
 
 ```bash
 sudo apt update
-sudo apt install -y git python3-venv postgresql
+sudo apt install -y git python3-venv postgresql fonts-dejavu-core
 sudo service postgresql start
 
 git clone https://github.com/Diss2D/library-accounting.git

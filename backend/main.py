@@ -12,7 +12,9 @@ from .config import FRONTEND_ORIGIN
 from .database import get_db
 from .library import router
 from .models import Reader, User
+from .reports import router as reports_router
 from .schemas import LoginData, RegisterData, SessionData, UserData
+from .statistics import router as statistics_router
 
 app = FastAPI(title="Библиотечный учет")
 app.add_middleware(
@@ -22,6 +24,8 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(router)
+app.include_router(statistics_router)
+app.include_router(reports_router)
 
 
 @app.post("/api/v1/users", response_model=UserData, status_code=201)

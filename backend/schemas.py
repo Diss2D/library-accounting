@@ -157,3 +157,54 @@ class LoanData(BaseModel):
 class LoanPage(BaseModel):
     items: list[LoanData]
     total: int
+
+
+class StatisticsFilters(BaseModel):
+    date_from: date | None = None
+    date_to: date | None = None
+    genre: str | None = Field(default=None, max_length=100)
+
+    @field_validator("date_from", "date_to", mode="before")
+    @classmethod
+    def check_date(cls, value):
+        if value is not None and (
+            not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+        ):
+            raise ValueError("Введите дату в формате ГГГГ-ММ-ДД")
+        return value
+
+    @field_validator("genre", mode="before")
+    @classmethod
+    def clean_genre(cls, value):
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def check_period(self):
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("Начало периода не может быть позже окончания")
+        return self
+
+
+class LoanCounts(BaseModel):
+    total: int
+    active: int
+    overdue: int
+    completed: int
+
+
+class MonthlyLoans(BaseModel):
+    month: str
+    count: int
+
+
+class PublicationPopularity(BaseModel):
+    publication_id: int
+    title: str
+    author: str
+    count: int
+
+
+class StatisticsData(BaseModel):
+    counts: LoanCounts
+    monthly: list[MonthlyLoans]
+    popularity: list[PublicationPopularity]
