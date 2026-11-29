@@ -9,6 +9,7 @@ import ReadersView from "../views/ReadersView.vue";
 import { useAuthStore } from "../stores/auth.js";
 import LoansView from "../views/LoansView.vue";
 import MyLoansView from "../views/MyLoansView.vue";
+import AnalyticsView from "../views/AnalyticsView.vue";
 
 const router = createRouter({
     history: createWebHistory(),
@@ -54,6 +55,15 @@ const router = createRouter({
             path: "/loans",
             name: "loans",
             component: LoansView,
+            meta: {
+                requiresAuth: true,
+                librarianOnly: true,
+            },
+        },
+        {
+            path: "/analytics",
+            name: "analytics",
+            component: AnalyticsView,
             meta: {
                 requiresAuth: true,
                 librarianOnly: true,

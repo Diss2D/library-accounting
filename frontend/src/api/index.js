@@ -28,8 +28,8 @@ function validationMessage(detail) {
     return messages[detail.type] || "Проверьте введенные данные";
 }
 
-async function request(path, method = "GET", data, authenticated = true) {
-    const headers = { Accept: "application/json" };
+async function request(path, method = "GET", data, authenticated = true, responseType = "json") {
+    const headers = { Accept: responseType === "blob" ? "*/*" : "application/json" };
     const token = authenticated ? accessToken : null;
 
     if (token) {
@@ -53,6 +53,10 @@ async function request(path, method = "GET", data, authenticated = true) {
 
     if (response.status === 204) {
         return;
+    }
+
+    if (response.ok && responseType === "blob") {
+        return response.blob();
     }
 
     const result = await response.json().catch(() => null);
@@ -193,4 +197,24 @@ export function getTodayDate() {
     const day = String(today.getDate()).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
+}
+
+function statisticsParams({ date_from = "", date_to = "", genre = "" } = {}) {
+    const params = new URLSearchParams();
+    if (date_from) params.set("date_from", date_from);
+    if (date_to) params.set("date_to", date_to);
+    if (genre) params.set("genre", genre);
+    return params;
+}
+
+export async function getStatistics(filters) {
+    return request(`/statistics?${statisticsParams(filters)}`);
+}
+
+export async function getDebtorsReport(filters) {
+    return request(`/reports/debtors?${statisticsParams(filters)}`, "GET", undefined, true, "blob");
+}
+
+export async function getLoansReport(filters) {
+    return request(`/reports/loans?${statisticsParams(filters)}`, "GET", undefined, true, "blob");
 }

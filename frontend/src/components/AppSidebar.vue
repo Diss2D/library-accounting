@@ -16,6 +16,10 @@
             Выдачи
         </RouterLink>
 
+        <RouterLink v-if="auth.isLibrarian" to="/analytics" class="nav-link" active-class="active">
+            Аналитика
+        </RouterLink>
+
         <RouterLink
             v-if="auth.user?.role === 'reader'"
             to="/my-loans"
