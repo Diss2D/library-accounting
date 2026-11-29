@@ -16,6 +16,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 from sqlalchemy import select
 
+from .api_docs import DOWNLOAD_HEADERS, error_responses
 from .auth import require_librarian
 from .models import Copy, Loan, Publication, Reader
 from .schemas import StatisticsFilters
@@ -221,15 +222,24 @@ def create_loans_pdf(rows, filters: StatisticsFilters, today: date):
 
 @router.get(
     "/debtors",
+    tags=["Документы"],
+    summary="Список задолжников (XLSX)",
+    description=(
+        "Только библиотекарь. Формирует таблицу просроченных невозвращенных выдач "
+        "с учетом периода выдачи и жанра. Возвращает файл, а не JSON."
+    ),
     response_class=Response,
     responses={
+        **error_responses(401, 403, 422),
         200: {
+            "description": "Файл XLSX",
+            "headers": DOWNLOAD_HEADERS,
             "content": {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                     "schema": {"type": "string", "format": "binary"}
                 }
-            }
-        }
+            },
+        },
     },
 )
 def get_debtors_report(db: Database, filters: Filters):
@@ -262,9 +272,20 @@ def get_debtors_report(db: Database, filters: Filters):
 
 @router.get(
     "/loans",
+    tags=["Документы"],
+    summary="Отчет о выдачах (PDF)",
+    description=(
+        "Только библиотекарь. Формирует отчет обо всех выдачах, соответствующих "
+        "периоду выдачи и жанру. Возвращает файл, а не JSON."
+    ),
     response_class=Response,
     responses={
-        200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
+        **error_responses(401, 403, 422),
+        200: {
+            "description": "Файл PDF",
+            "headers": DOWNLOAD_HEADERS,
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+        },
     },
 )
 def get_loans_report(db: Database, filters: Filters):

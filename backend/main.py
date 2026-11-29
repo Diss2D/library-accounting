@@ -7,16 +7,28 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .api_docs import LOCATION, error_responses
 from .auth import create_token, get_current_user, hash_password, unauthorized, verify_password
 from .config import FRONTEND_ORIGIN
 from .database import get_db
+from .errors import register_error_handlers
 from .library import router
 from .models import Reader, User
 from .reports import router as reports_router
 from .schemas import LoginData, RegisterData, SessionData, UserData
 from .statistics import router as statistics_router
 
-app = FastAPI(title="Библиотечный учет")
+app = FastAPI(
+    title="Библиотечный учет",
+    version="1.0.0",
+    description=(
+        "REST API библиотеки учебного заведения. "
+        "Регистрация и вход доступны без токена, для остальных операций "
+        "передайте JWT в заголовке Authorization: Bearer, получить токен можно через POST /api/v1/sessions."
+        "Ошибки возвращаются в формате application/problem+json."
+    ),
+)
+register_error_handlers(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN],
@@ -28,7 +40,19 @@ app.include_router(statistics_router)
 app.include_router(reports_router)
 
 
-@app.post("/api/v1/users", response_model=UserData, status_code=201)
+@app.post(
+    "/api/v1/users",
+    response_model=UserData,
+    status_code=201,
+    tags=["Учетные записи"],
+    summary="Регистрация читателя",
+    description=(
+        "Создает учетную запись читателя и читательский билет. Токен выдается отдельным "
+        "запросом входа."
+    ),
+    response_description="Учетная запись создана",
+    responses={**error_responses(409, 422), 201: {"headers": LOCATION}},
+)
 def register(data: RegisterData, response: Response, db: Annotated[Session, Depends(get_db)]):
     if db.scalar(select(User.id).where(User.email == data.email)) is not None:
         raise HTTPException(status_code=409, detail="Такая электронная почта уже зарегистрирована")
@@ -65,7 +89,18 @@ def register(data: RegisterData, response: Response, db: Annotated[Session, Depe
     return result
 
 
-@app.post("/api/v1/sessions", response_model=SessionData)
+@app.post(
+    "/api/v1/sessions",
+    response_model=SessionData,
+    tags=["Учетные записи"],
+    summary="Вход в систему",
+    description=(
+        "Проверяет почту и пароль. Возвращает JWT на два часа и данные пользователя. "
+        "Хранимая сессия не создается."
+    ),
+    response_description="Вход выполнен",
+    responses=error_responses(401, 422),
+)
 def login(data: LoginData, db: Annotated[Session, Depends(get_db)]):
     user = db.scalar(select(User).where(User.email == data.email))
     if user is None or not verify_password(data.password, user.password_hash):
@@ -74,7 +109,15 @@ def login(data: LoginData, db: Annotated[Session, Depends(get_db)]):
     return SessionData(access_token=create_token(user.id), user=UserData.model_validate(user))
 
 
-@app.get("/api/v1/users/{user_id}", response_model=UserData)
+@app.get(
+    "/api/v1/users/{user_id}",
+    response_model=UserData,
+    tags=["Учетные записи"],
+    summary="Получение учетной записи",
+    description="Авторизованный пользователь может получить только собственную учетную запись.",
+    response_description="Данные пользователя",
+    responses=error_responses(401, 403, 422),
+)
 def get_user(user_id: int, user: Annotated[User, Depends(get_current_user)]):
     if user.id != user_id:
         raise HTTPException(status_code=403, detail="Недостаточно прав")

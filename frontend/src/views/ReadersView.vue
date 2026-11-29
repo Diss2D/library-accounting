@@ -1,11 +1,20 @@
 <script setup>
-    import { ref, reactive, onMounted } from "vue";
+    import { ref, reactive, computed, watch, onMounted } from "vue";
 
+    import AppPagination from "../components/AppPagination.vue";
     import FormField from "../components/FormField.vue";
     import { getReaders, updateReader } from "../api/index.js";
 
     const readers = ref([]);
     const editingReader = ref(null);
+    const search = ref("");
+    const sort = ref("id:asc");
+    const page = ref(1);
+    const total = ref(0);
+    const pageSize = 10;
+    const totalPages = computed(() => Math.ceil(total.value / pageSize));
+    const loading = ref(false);
+    let requestId = 0;
 
     const errorMessage = ref("");
     const successMessage = ref("");
@@ -20,15 +29,37 @@
         card_number: "",
     });
 
-    async function loadReaders() {
+    async function loadReaders(number = 1) {
+        const currentRequest = ++requestId;
+        const [field, direction] = sort.value.split(":");
         errorMessage.value = "";
+        loading.value = true;
 
         try {
-            readers.value = await getReaders();
+            const result = await getReaders({
+                search: search.value,
+                sort: field,
+                direction,
+                page: number,
+                pageSize,
+            });
+            if (currentRequest === requestId) {
+                readers.value = result.items;
+                total.value = result.total;
+                page.value = number;
+            }
         } catch (error) {
-            errorMessage.value = error.message;
+            if (currentRequest === requestId) {
+                errorMessage.value = error.message;
+            }
+        } finally {
+            if (currentRequest === requestId) {
+                loading.value = false;
+            }
         }
     }
+
+    watch([search, sort], () => loadReaders(1));
 
     function openForm(reader) {
         editingReader.value = reader;
@@ -105,7 +136,31 @@
         {{ successMessage }}
     </div>
 
-    <div class="table-responsive">
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label for="reader-search" class="form-label">Поиск</label>
+            <input
+                id="reader-search"
+                v-model="search"
+                type="search"
+                maxlength="150"
+                class="form-control"
+                placeholder="По ФИО или номеру билета"
+            />
+        </div>
+        <div class="col-md-6">
+            <label for="reader-sort" class="form-label">Сортировка</label>
+            <select id="reader-sort" v-model="sort" class="form-select">
+                <option value="id:asc">По порядку добавления</option>
+                <option value="full_name:asc">По ФИО (А–Я)</option>
+                <option value="full_name:desc">По ФИО (Я–А)</option>
+                <option value="card_number:asc">По номеру билета (возрастание)</option>
+                <option value="card_number:desc">По номеру билета (убывание)</option>
+            </select>
+        </div>
+    </div>
+    <p v-if="loading" class="text-secondary">Загрузка...</p>
+    <div v-else-if="!errorMessage" class="table-responsive">
         <table class="table table-bordered table-hover align-middle">
             <thead class="table-light">
                 <tr>
@@ -138,6 +193,14 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+
+    <div
+        v-if="!loading && !errorMessage"
+        class="d-flex flex-wrap justify-content-between align-items-center gap-2"
+    >
+        <span class="text-secondary">Всего: {{ total }}</span>
+        <AppPagination :page="page" :total-pages="totalPages" @change="loadReaders" />
     </div>
 
     <div v-if="editingReader" class="card p-3 mt-4">

@@ -13,7 +13,11 @@ from .database import get_db
 from .models import User
 
 password_hasher = PasswordHasher()
-bearer = HTTPBearer(auto_error=False)
+bearer = HTTPBearer(
+    auto_error=False,
+    bearerFormat="JWT",
+    description="Токен access_token из ответа POST /api/v1/sessions",
+)
 
 
 def hash_password(password: str) -> str:

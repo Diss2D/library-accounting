@@ -7,8 +7,8 @@
 
     import {
         getLoans,
-        getReaders,
-        getAvailableCopies,
+        getAllReaders,
+        getAllAvailableCopies,
         createLoan,
         returnLoan,
         getTodayDate,
@@ -193,8 +193,8 @@
         showForm.value = true;
 
         try {
-            readers.value = await getReaders();
-            availableCopies.value = await getAvailableCopies();
+            readers.value = await getAllReaders();
+            availableCopies.value = await getAllAvailableCopies();
         } catch (error) {
             formError.value = error.message;
         }

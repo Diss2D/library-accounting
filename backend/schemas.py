@@ -73,7 +73,7 @@ class PublicationData(PublicationInput):
 
 class PublicationPage(BaseModel):
     items: list[PublicationData]
-    total: int
+    total: int = Field(description="Общее количество записей после фильтрации")
 
 
 class CopyInput(BaseModel):
@@ -97,6 +97,16 @@ class AvailableCopyData(CopyData):
     publication_year: int
 
 
+class CopyPage(BaseModel):
+    items: list[CopyData]
+    total: int = Field(description="Общее количество записей после фильтрации")
+
+
+class AvailableCopyPage(BaseModel):
+    items: list[AvailableCopyData]
+    total: int = Field(description="Общее количество записей после фильтрации")
+
+
 class ReaderInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -108,6 +118,11 @@ class ReaderData(ReaderInput):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+
+
+class ReaderPage(BaseModel):
+    items: list[ReaderData]
+    total: int = Field(description="Общее количество записей после фильтрации")
 
 
 class LoanCreate(BaseModel):
@@ -156,13 +171,13 @@ class LoanData(BaseModel):
 
 class LoanPage(BaseModel):
     items: list[LoanData]
-    total: int
+    total: int = Field(description="Общее количество записей после фильтрации")
 
 
 class StatisticsFilters(BaseModel):
-    date_from: date | None = None
-    date_to: date | None = None
-    genre: str | None = Field(default=None, max_length=100)
+    date_from: date | None = Field(default=None, description="Начало периода выдачи, включительно")
+    date_to: date | None = Field(default=None, description="Конец периода выдачи, включительно")
+    genre: str | None = Field(default=None, max_length=100, description="Точное название жанра")
 
     @field_validator("date_from", "date_to", mode="before")
     @classmethod

@@ -9,27 +9,10 @@ export function setUnauthorizedHandler(handler) {
     unauthorizedHandler = handler;
 }
 
-function validationMessage(detail) {
-    const messages = {
-        missing: "Заполните обязательное поле",
-        string_too_short: "Введите значение",
-        string_too_long: "Превышена допустимая длина",
-        int_type: "Введите целое число",
-        greater_than: "Введите положительное число",
-        less_than_equal: "Значение превышает допустимый предел",
-        date_from_datetime_parsing: "Введите корректную дату",
-        date_parsing: "Введите корректную дату",
-    };
-
-    if (detail.type === "value_error" && detail.msg?.startsWith("Value error, ")) {
-        return detail.msg.slice("Value error, ".length);
-    }
-
-    return messages[detail.type] || "Проверьте введенные данные";
-}
-
 async function request(path, method = "GET", data, authenticated = true, responseType = "json") {
-    const headers = { Accept: responseType === "blob" ? "*/*" : "application/json" };
+    const headers = {
+        Accept: responseType === "blob" ? "*/*" : "application/json, application/problem+json",
+    };
     const token = authenticated ? accessToken : null;
 
     if (token) {
@@ -62,19 +45,9 @@ async function request(path, method = "GET", data, authenticated = true, respons
     const result = await response.json().catch(() => null);
 
     if (!response.ok) {
-        const detail = result?.detail;
-        let message = "Не удалось выполнить запрос";
-        let field;
-
-        if (typeof detail === "string") {
-            message = detail;
-        } else if (Array.isArray(detail) && detail.length) {
-            message = validationMessage(detail[0]);
-            field = detail[0].loc?.at(-1);
-        } else if (detail?.message) {
-            message = detail.message;
-            field = detail.field;
-        }
+        const message =
+            typeof result?.detail === "string" ? result.detail : "Не удалось выполнить запрос";
+        const field = result?.field;
         if (response.status === 401 && token && token === accessToken) {
             setAccessToken(null);
             unauthorizedHandler?.();
@@ -135,8 +108,16 @@ export async function deletePublication(id) {
     return request(`/publications/${id}`, "DELETE");
 }
 
-export async function getCopies(publicationId) {
-    return request(`/publications/${publicationId}/copies`);
+function listParams({ search = "", sort = "id", direction = "asc", page = 1, pageSize = 10 } = {}) {
+    return new URLSearchParams({ search, sort, direction, page, page_size: pageSize });
+}
+
+export async function getCopies(publicationId, options = {}) {
+    const params = listParams(options);
+    if (options.available !== undefined && options.available !== "") {
+        params.set("available", options.available);
+    }
+    return request(`/publications/${publicationId}/copies?${params}`);
 }
 
 export async function createCopy(publicationId, inventoryNumber) {
@@ -150,8 +131,27 @@ export async function updateCopy(id, inventoryNumber) {
     return request(`/copies/${id}`, "PUT", { inventory_number: inventoryNumber });
 }
 
-export async function getReaders() {
-    return request("/readers");
+export async function getReaders(options) {
+    return request(`/readers?${listParams(options)}`);
+}
+
+// Для списков выбора в форме выдачи нужны все записи, а не только первая страница.
+async function getAllPages(loadPage) {
+    const items = [];
+    const pageSize = 100;
+    let page = 1;
+    while (true) {
+        const result = await loadPage({ page, pageSize });
+        items.push(...result.items);
+        if (items.length >= result.total || result.items.length < pageSize) {
+            return items;
+        }
+        page++;
+    }
+}
+
+export async function getAllReaders() {
+    return getAllPages(getReaders);
 }
 
 export async function updateReader(id, data) {
@@ -173,8 +173,16 @@ export async function getLoans(options) {
     return request(`/loans?${loanParams(options)}`);
 }
 
-export async function getAvailableCopies() {
-    return request("/copies/available");
+export async function getAvailableCopies(options = {}) {
+    const params = listParams(options);
+    if (options.publicationId !== undefined) {
+        params.set("publication_id", options.publicationId);
+    }
+    return request(`/copies/available?${params}`);
+}
+
+export async function getAllAvailableCopies() {
+    return getAllPages(getAvailableCopies);
 }
 
 export async function createLoan(data) {

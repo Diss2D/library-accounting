@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from .api_docs import error_responses
 from .auth import require_librarian
 from .database import get_db
 from .models import Copy, Loan, Publication
@@ -41,7 +42,19 @@ def loan_status(today: date):
     )
 
 
-@router.get("/statistics", response_model=StatisticsData)
+@router.get(
+    "/statistics",
+    response_model=StatisticsData,
+    tags=["Аналитика"],
+    summary="Получение статистики",
+    description=(
+        "Только библиотекарь. Возвращает сводные показатели, выдачи по месяцам и "
+        "популярность изданий. Фильтры по дате выдачи и жанру применяются ко всем "
+        "показателям."
+    ),
+    response_description="Сводные данные",
+    responses=error_responses(401, 403, 422),
+)
 def get_statistics(db: Database, filters: Filters):
     status = loan_status(date.today())
     count = func.count(Loan.id)
