@@ -1,0 +1,268 @@
+# Коллекция запросов для VS Code REST Client.
+# Для работы надо запустить сервер с демонстрационными данными, заппросы выполняются по порядку нажатием Send Request.
+# Блок 1 только читает данные, блок 2 изменяет (лучше запускать на отдельной базе).
+# Для повторного выполнения блока 2 нужно изменить runId на новое значение.
+# Учетная запись, экземпляр и завершенная выдача останутся в БД.
+# Не запускать ручные запросы на пустой БД автоматических тестов.
+
+@baseUrl = http://127.0.0.1:8000/api/v1
+@runId = pr5-01
+@loanDate = 2026-11-20
+@dueDate = 2026-12-04
+@returnDate = 2026-11-25
+@librarianToken = {{librarianLogin.response.body.$.access_token}}
+@readerToken = {{readerLogin.response.body.$.access_token}}
+
+### 1. Вход библиотекаря — 200
+# @name librarianLogin
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{
+  "email": "librarian@example.test",
+  "password": "demo1234"
+}
+
+### Вход читателя — 200
+# @name readerLogin
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{
+  "email": "ivanov@example.test",
+  "password": "demo1234"
+}
+
+### Собственная учетная запись — 200
+GET {{baseUrl}}/users/{{librarianLogin.response.body.$.user.id}}
+Authorization: Bearer {{librarianToken}}
+
+### Каталог — 200
+# @name catalog
+GET {{baseUrl}}/publications?page=1&page_size=5&sort=title&direction=asc
+Authorization: Bearer {{librarianToken}}
+
+### Поиск, фильтр и сортировка каталога — 200
+GET {{baseUrl}}/publications?search=%D0%A2%D0%BE%D0%BB%D1%81%D1%82%D0%BE%D0%B9&genre=%D0%A0%D0%BE%D0%BC%D0%B0%D0%BD&sort=publication_year&direction=desc&page=1&page_size=5
+Authorization: Bearer {{readerToken}}
+
+### Список жанров — 200
+GET {{baseUrl}}/publications/genres
+Authorization: Bearer {{readerToken}}
+
+### Карточка первого издания из каталога — 200
+GET {{baseUrl}}/publications/{{catalog.response.body.$.items[0].id}}
+Authorization: Bearer {{readerToken}}
+
+### Экземпляры первого издания — 200
+GET {{baseUrl}}/publications/{{catalog.response.body.$.items[0].id}}/copies?available=true&sort=inventory_number&direction=asc&page=1&page_size=2
+Authorization: Bearer {{librarianToken}}
+
+### Доступные экземпляры — 200
+# @name availableCopies
+GET {{baseUrl}}/copies/available?sort=publication_title&direction=asc&page=1&page_size=5
+Authorization: Bearer {{librarianToken}}
+
+### Карточка доступного экземпляра — 200
+GET {{baseUrl}}/copies/{{availableCopies.response.body.$.items[0].id}}
+Authorization: Bearer {{librarianToken}}
+
+### Читатели — 200
+GET {{baseUrl}}/readers?sort=full_name&direction=asc&page=1&page_size=2
+Authorization: Bearer {{librarianToken}}
+
+### Все выдачи — 200
+# @name loans
+GET {{baseUrl}}/loans?sort=loan_date&direction=desc&page=1&page_size=10
+Authorization: Bearer {{librarianToken}}
+
+### Просроченные выдачи — 200
+GET {{baseUrl}}/loans?status=overdue&page=1&page_size=10
+Authorization: Bearer {{librarianToken}}
+
+### Карточка выдачи — 200
+GET {{baseUrl}}/loans/{{loans.response.body.$.items[0].id}}
+Authorization: Bearer {{librarianToken}}
+
+### Собственные выдачи читателя — 200
+GET {{baseUrl}}/loans/mine?page=1&page_size=10
+Authorization: Bearer {{readerToken}}
+
+### Аналитика — 200
+GET {{baseUrl}}/statistics
+Authorization: Bearer {{librarianToken}}
+
+### Аналитика с фильтрами — 200
+GET {{baseUrl}}/statistics?date_from={{loanDate}}&date_to={{dueDate}}&genre=%D0%A0%D0%BE%D0%BC%D0%B0%D0%BD
+Authorization: Bearer {{librarianToken}}
+
+### Список задолжников — 200, XLSX (можно сохранить тело ответа в файл)
+GET {{baseUrl}}/reports/debtors
+Authorization: Bearer {{librarianToken}}
+
+### Отчет о выдачах — 200, PDF
+GET {{baseUrl}}/reports/loans?date_from={{loanDate}}&date_to={{dueDate}}
+Authorization: Bearer {{librarianToken}}
+
+### Без токена — 401
+GET {{baseUrl}}/publications
+
+### Недостаточно прав — 403
+GET {{baseUrl}}/readers
+Authorization: Bearer {{readerToken}}
+
+### Несуществующий маршрут — 404
+GET {{baseUrl}}/unknown
+
+### Некорректная пагинация — 422
+GET {{baseUrl}}/publications?page_size=101
+Authorization: Bearer {{librarianToken}}
+
+### Неверные данные входа — 422
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{}
+
+### OpenAPI — 200
+GET http://127.0.0.1:8000/openapi.json
+
+### 2. Регистрация нового читателя — 201 и Location
+# @name registration
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "{{runId}}@example.test",
+  "password": "demo1234",
+  "full_name": "Тестовый Тест Тестович"
+}
+
+### Повторная регистрация — 409
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "{{runId}}@example.test",
+  "password": "demo1234",
+  "full_name": "Тестовый Тест Тестович"
+}
+
+### Изменение созданного читателя — 200
+PUT {{baseUrl}}/readers/{{registration.response.body.$.reader_id}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Тестовый Тест Тестович",
+  "card_number": "HTTP-{{runId}}"
+}
+
+### Создание временного издания — 201 и Location
+# @name temporaryPublication
+POST {{baseUrl}}/publications
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "title": "Временное издание {{runId}}",
+  "author": "Тестовый автор",
+  "publication_year": 2000,
+  "genre": "Роман"
+}
+
+### Изменение временного издания — 200
+PUT {{baseUrl}}/publications/{{temporaryPublication.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "title": "Измененное издание {{runId}}",
+  "author": "Тестовый автор",
+  "publication_year": 2001,
+  "genre": "Роман"
+}
+
+### Удаление временного издания — 204 без тела
+DELETE {{baseUrl}}/publications/{{temporaryPublication.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+
+### Получение удаленного издания — 404
+GET {{baseUrl}}/publications/{{temporaryPublication.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+
+### Создание издания для проверки выдачи — 201
+# @name loanPublication
+POST {{baseUrl}}/publications
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "title": "Издание для выдачи {{runId}}",
+  "author": "Тестовый автор",
+  "publication_year": 2000,
+  "genre": "Повесть"
+}
+
+### Создание экземпляра — 201
+# @name newCopy
+POST {{baseUrl}}/copies
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "publication_id": {{loanPublication.response.body.$.id}},
+  "inventory_number": "HTTP-{{runId}}"
+}
+
+### Изменение экземпляра — 200
+PUT {{baseUrl}}/copies/{{newCopy.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "inventory_number": "HTTP-{{runId}}-1"
+}
+
+### Оформление выдачи — 201
+# @name newLoan
+POST {{baseUrl}}/loans
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "reader_id": {{registration.response.body.$.reader_id}},
+  "copy_id": {{newCopy.response.body.$.id}},
+  "loan_date": "{{loanDate}}",
+  "due_date": "{{dueDate}}"
+}
+
+### Повторная выдача занятого экземпляра — 409
+POST {{baseUrl}}/loans
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "reader_id": {{registration.response.body.$.reader_id}},
+  "copy_id": {{newCopy.response.body.$.id}},
+  "loan_date": "{{loanDate}}",
+  "due_date": "{{dueDate}}"
+}
+
+### Возврат экземпляра — 200
+PATCH {{baseUrl}}/loans/{{newLoan.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "return_date": "{{returnDate}}"
+}
+
+### Повторный возврат — 409
+PATCH {{baseUrl}}/loans/{{newLoan.response.body.$.id}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "return_date": "{{returnDate}}"
+}
